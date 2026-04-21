@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Skills Explorer
 
-## Getting Started
+A Next.js app that renders a fast, searchable, filterable explorer for the open-source agent-skills catalog, with sidebar facets, treemap, stat cards, and per-skill install instructions.
 
-First, run the development server:
+## What it does
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Adapter** (`scripts/scan-skills.mjs`) reshapes `../skills-mcp/data/catalog.json` (built directly from upstream GitHub by `skills-mcp/scripts/build-catalog.mjs` — no local clones required) into `public/skills.json`. Aggregates per-repo, per-tag, and per-tier counts for the sidebar.
+- **UI** (`src/`) is an App-Router Next.js + Tailwind dashboard:
+  - **Sidebar** — domain & repository facets with live counts
+  - **Treemap** — distribution of skills across domains (clickable to filter)
+  - **Stat cards** — totals, top domain, top repo, tier breakdown bar
+  - **Searchable grid** — fuzzy search across name/description/tags/repo via Fuse.js, with pagination
+  - **Skill modal** — full description, all tags, install path, and a copy-paste PowerShell command to drop the skill into `~/.cursor/skills/`
+
+## Stats from your workspace
+
+| Metric | Value |
+|---|---|
+| Skills indexed | **6,998** |
+| Repositories | **11 active** (of 17 cloned; 6 are README-only marketplaces/lists) |
+| Domains | **20** + "Other" |
+| Skipped by default | `claude-skill-registry` (227k files) |
+
+## Run
+
+```powershell
+cd ../skills-mcp
+$env:GITHUB_TOKEN = "ghp_xxx"
+npm install
+npm run build:catalog        # builds skills-mcp/data/catalog.json from GitHub
+
+cd ../skills-explorer
+npm install
+npm run scan                 # reshapes catalog -> public/skills.json
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+A fine-grained PAT with public-repo read access is enough; without it, GitHub limits unauthenticated requests to 60 req/hr.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Re-scan
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+After refreshing the catalog (e.g. via `cd ../skills-mcp && npm run build:catalog`):
 
-## Learn More
+```powershell
+npm run scan
+```
 
-To learn more about Next.js, take a look at the following resources:
+To include the giant aggregator (will produce a ~150 MB JSON):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```powershell
+cd ../skills-mcp && npm run build:catalog -- --include-registry
+cd ../skills-explorer && npm run scan
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Domains
 
-## Deploy on Vercel
+| ID | Label |
+|---|---|
+| `testing` | Testing & QA |
+| `debugging` | Debugging |
+| `security` | Security |
+| `devops` | DevOps & Infra |
+| `data` | Data & Databases |
+| `ai-ml` | AI / ML / LLM |
+| `frontend` | Frontend & UI |
+| `mobile` | Mobile |
+| `backend` | Backend & APIs |
+| `documents` | Documents |
+| `git-collab` | Git & Collaboration |
+| `performance` | Performance |
+| `design` | Design & Creative |
+| `marketing-content` | Marketing & Content |
+| `business-pm` | Business & PM |
+| `automation` | Automation & Integrations |
+| `meta-skills` | Meta (Skills & Cursor) |
+| `documentation` | Documentation |
+| `blockchain` | Blockchain & Web3 |
+| `other` | Fallback |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Edit `../skills-mcp/scripts/classify.mjs` → `DOMAINS` to tweak rules (shared with the MCP catalog builder). Then `cd ../skills-mcp && npm run build:catalog -- --force && cd ../skills-explorer && npm run scan`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Architecture
+
+```
+skills-explorer/
+├── scripts/scan-skills.mjs    # ⟵ adapter: catalog.json -> skills.json
+├── public/skills.json         # ⟵ generated artifact (committed)
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── globals.css
+│   │   └── page.tsx           # loads skills.json server-side
+│   ├── components/
+│   │   ├── Explorer.tsx       # client root
+│   │   ├── Header.tsx
+│   │   ├── Sidebar.tsx        # domain + repo facets
+│   │   ├── StatCards.tsx      # KPI cards + tier bars
+│   │   ├── DomainTreemap.tsx  # SVG treemap (no chart deps)
+│   │   ├── SkillCard.tsx
+│   │   └── SkillModal.tsx
+│   └── lib/
+│       ├── data.ts            # server-side JSON loader
+│       ├── types.ts
+│       └── clsx.ts
+└── package.json
+```
+
+No external chart library — the treemap is hand-rolled SVG (~70 lines).
